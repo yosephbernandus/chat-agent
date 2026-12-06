@@ -1,6 +1,6 @@
 """
 Simple RAG Chat Agent - Backend
-FastAPI server with pluggable LLM backend (Ollama / llama.cpp) + ChromaDB
+FastAPI server with llama.cpp backend (async) + ChromaDB
 """
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
@@ -42,10 +42,9 @@ class DocumentRequest(BaseModel):
 # ============== App Setup ==============
 app = FastAPI(title="Simple RAG Chat")
 
-# CORS - allows frontend to call backend
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # In production, specify your frontend URL
+    allow_origins=["*"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -67,26 +66,15 @@ except Exception:
     )
 
 
-def create_embedding(text: str, task: str = "query") -> list[float]:
-    """
-    Convert text into a vector (list of numbers).
-    Similar texts have similar vectors.
-    task is 'query' or 'document' (affects nomic task prefixes).
-    """
-    return llm.embed(text, task=task)
+async def create_embedding(text: str, task: str = "query") -> list[float]:
+    return await llm.embed(text, task=task)
 
 
-def search_documents(query: str, n_results: int = 3):
-    """
-    Search for documents similar to the query.
-    Steps:
-    1. Convert query to vector
-    2. Find similar documents in ChromaDB
-    3. Return top N results with similarity scores
-    """
-    query_embedding = create_embedding(query, task="query")
+async def search_documents(query: str, n_results: int = 3):
+    query_embedding = await create_embedding(query, task="query")
 
-    results = collection.query(query_embeddings=[query_embedding], n_results=n_results)
+    results = collection.query(
+        query_embeddings=[query_embedding], n_results=n_results)
 
     documents = []
     if results["ids"] and len(results["ids"][0]) > 0:
@@ -108,8 +96,7 @@ def search_documents(query: str, n_results: int = 3):
 # ============== Health Check ==============
 @app.get("/health")
 async def health_check():
-    """Check if server and the LLM backend are reachable"""
-    if llm.is_healthy():
+    if await llm.is_healthy():
         return {"status": "ok", "backend": PROVIDER}
     return {"status": "degraded", "detail": "LLM backend unreachable",
             "backend": PROVIDER}
@@ -117,10 +104,6 @@ async def health_check():
 
 @app.post("/chat")
 async def chat_direct(request: ChatRequest):
-    """
-    Direct chat with LLM
-    Just sends the user's message to the backend and returns the response
-    """
     with span("workflow", "chat-direct") as root:
         if root:
             root.set_input({"message": request.message})
@@ -129,7 +112,7 @@ async def chat_direct(request: ChatRequest):
             if s:
                 s.set_input(request.message)
 
-            answer = llm.chat(
+            answer = await llm.chat(
                 messages=[
                     {"role": "system", "content": SYSTEM_PROMPT},
                     {"role": "user", "content": request.message},
@@ -147,10 +130,6 @@ async def chat_direct(request: ChatRequest):
 
 @app.post("/chat/stream")
 async def chat_direct_stream(request: ChatRequest):
-    """
-    Direct chat with streaming (Server-Sent Events)
-    """
-
     async def generate():
         with span("workflow", "chat-direct-stream") as root:
             if root:
@@ -162,7 +141,7 @@ async def chat_direct_stream(request: ChatRequest):
 
                 full_response = ""
                 last_token_time = time.monotonic()
-                for token in llm.chat(
+                async for token in llm.chat(
                     messages=[
                         {"role": "system", "content": SYSTEM_PROMPT},
                         {"role": "user", "content": request.message},
@@ -194,9 +173,6 @@ async def chat_direct_stream(request: ChatRequest):
 
 @app.post("/chat/rag")
 async def chat_rag(request: ChatRequest):
-    """
-    RAG Chat - Search knowledge base first, then generate answer
-    """
     with span("workflow", "rag-chat") as root:
         if root:
             root.set_input({"message": request.message})
@@ -204,7 +180,7 @@ async def chat_rag(request: ChatRequest):
         with span("retrieval", "vector-search") as ret:
             if ret:
                 ret.set_input(request.message)
-            relevant_docs = search_documents(request.message, n_results=3)
+            relevant_docs = await search_documents(request.message, n_results=3)
             if ret:
                 ret.set_output(relevant_docs)
 
@@ -222,7 +198,7 @@ async def chat_rag(request: ChatRequest):
             if s:
                 s.set_input(prompt)
 
-            answer = llm.chat(
+            answer = await llm.chat(
                 messages=[
                     {"role": "system", "content": SYSTEM_PROMPT},
                     {"role": "user", "content": prompt},
@@ -253,11 +229,6 @@ async def chat_rag(request: ChatRequest):
 
 @app.post("/chat/rag/stream")
 async def chat_rag_stream(request: ChatRequest):
-    """
-    RAG Chat with streaming (Server-Sent Events)
-    Sends tokens as they're generated, with keepalive pings
-    """
-
     async def generate():
         with span("workflow", "rag-chat-stream") as root:
             if root:
@@ -266,7 +237,7 @@ async def chat_rag_stream(request: ChatRequest):
             with span("retrieval", "vector-search") as ret:
                 if ret:
                     ret.set_input(request.message)
-                relevant_docs = search_documents(request.message, n_results=3)
+                relevant_docs = await search_documents(request.message, n_results=3)
                 if ret:
                     ret.set_output(relevant_docs)
 
@@ -300,7 +271,7 @@ async def chat_rag_stream(request: ChatRequest):
 
                 full_response = ""
                 last_token_time = time.monotonic()
-                for token in llm.chat(
+                async for token in llm.chat(
                     messages=[
                         {"role": "system", "content": SYSTEM_PROMPT},
                         {"role": "user", "content": prompt},
@@ -332,15 +303,9 @@ async def chat_rag_stream(request: ChatRequest):
 
 @app.post("/documents")
 async def add_document(request: DocumentRequest):
-    """
-    Add a document to the knowledge base
-    Steps:
-    1. Generate embedding for the document content
-    2. Store in ChromaDB with metadata
-    """
     doc_id = str(uuid.uuid4())
 
-    embedding = create_embedding(request.content, task="document")
+    embedding = await create_embedding(request.content, task="document")
 
     collection.add(
         ids=[doc_id],
@@ -354,9 +319,6 @@ async def add_document(request: DocumentRequest):
 
 @app.get("/documents")
 async def list_documents():
-    """
-    Get all documents in the knowledge base
-    """
     data = collection.get()
 
     return {
@@ -374,9 +336,6 @@ async def list_documents():
 
 @app.post("/documents/seed")
 async def seed_documents():
-    """
-    Add 6 sample documents about Yoseph Bernandus
-    """
     SAMPLE_DOCS = [
         {
             "content": "Yoseph Bernandus is a Software Engineer based in Jakarta, Indonesia. Contact: yosephbernandus@gmail.com, +62 877 8154 0796. LinkedIn: linkedin.com/in/yosephbernandus, GitHub: github.com/yosephbernandus, Personal site: yoseph.my.id, Blog: blog.yosephbernandus.com. He is an experienced Software Engineer with expertise in building software systems. His work has enabled products serving 30,000+ monthly user registrations, processing 800,000 transactions per month, and over $5M in monthly disbursements. He has successfully led multiple projects in the finance industry, delivering significant improvements in system performance, security, and product flow.",
@@ -406,7 +365,7 @@ async def seed_documents():
 
     for doc in SAMPLE_DOCS:
         doc_id = str(uuid.uuid4())
-        embedding = create_embedding(doc["content"], task="document")
+        embedding = await create_embedding(doc["content"], task="document")
         collection.add(
             ids=[doc_id],
             embeddings=[embedding],
@@ -419,9 +378,6 @@ async def seed_documents():
 
 @app.delete("/documents")
 async def clear_documents():
-    """
-    Delete all documents from the knowledge base
-    """
     data = collection.get()
 
     if len(data["ids"]) > 0:
@@ -432,10 +388,6 @@ async def clear_documents():
 
 @app.websocket("/ws/chat")
 async def websocket_chat(websocket: WebSocket):
-    """
-    WebSocket endpoint for real-time bidirectional chat
-    Supports both direct and RAG modes with conversation history
-    """
     await websocket.accept()
     print("Client connected to WebSocket")
 
@@ -457,7 +409,7 @@ async def websocket_chat(websocket: WebSocket):
                     with span("retrieval", "vector-search") as ret:
                         if ret:
                             ret.set_input(message)
-                        relevant_docs = search_documents(message, n_results=3)
+                        relevant_docs = await search_documents(message, n_results=3)
                         if ret:
                             ret.set_output(relevant_docs)
 
@@ -496,7 +448,7 @@ async def websocket_chat(websocket: WebSocket):
                         s.set_input(prompt)
 
                     full_response = ""
-                    for token in llm.chat(messages=messages, stream=True):
+                    async for token in llm.chat(messages=messages, stream=True):
                         full_response += token
                         await websocket.send_json({"type": "token", "data": token})
 
