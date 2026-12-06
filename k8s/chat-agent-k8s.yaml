@@ -3,10 +3,6 @@ kind: ConfigMap
 metadata:
   name: chat-agent-config
 data:
-  OLLAMA_HOST: "http://192.168.1.253:11434"
-  CHAT_MODEL: "llama3.2:1b"
-  EMBED_MODEL: "nomic-embed-text"
-  LLM_BACKEND: "llamacpp"
   LLAMACPP_CHAT_URL: "http://192.168.1.253:8080/v1"
   LLAMACPP_EMBED_URL: "http://192.168.1.253:8081/v1"
   LLAMACPP_CHAT_MODEL: "llama3.2-1b"

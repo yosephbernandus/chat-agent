@@ -20,7 +20,7 @@ from observability import span, shutdown
 os.environ["ANONYMIZED_TELEMETRY"] = "False"
 
 MODEL_NAME = llm.chat_model_name()
-PROVIDER = llm.BACKEND
+PROVIDER = "llamacpp"
 
 SYSTEM_PROMPT = """You are Sya, Yoseph Bernandus's personal AI assistant. \
 When someone asks who you are, introduce yourself as: \
