@@ -13,6 +13,7 @@ COPY llm_client.py .
 COPY observability.py .
 COPY guardrails.py .
 COPY web_ingest.py .
+COPY cv.txt .
 
 EXPOSE 8000
 

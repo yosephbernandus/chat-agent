@@ -233,7 +233,7 @@ async def chat_rag(request: ChatRequest):
         with span("retrieval", "vector-search") as ret:
             if ret:
                 ret.set_input(request.message)
-            relevant_docs = await search_documents(request.message, n_results=3)
+            relevant_docs = await search_documents(request.message, n_results=5)
             if ret:
                 ret.set_output(relevant_docs)
 
@@ -292,7 +292,7 @@ async def chat_rag_stream(request: ChatRequest):
             with span("retrieval", "vector-search") as ret:
                 if ret:
                     ret.set_input(request.message)
-                relevant_docs = await search_documents(request.message, n_results=3)
+                relevant_docs = await search_documents(request.message, n_results=5)
                 if ret:
                     ret.set_output(relevant_docs)
 
@@ -479,7 +479,7 @@ async def websocket_chat(websocket: WebSocket):
                     with span("retrieval", "vector-search") as ret:
                         if ret:
                             ret.set_input(message)
-                        relevant_docs = await search_documents(message, n_results=3)
+                        relevant_docs = await search_documents(message, n_results=5)
                         if ret:
                             ret.set_output(relevant_docs)
 

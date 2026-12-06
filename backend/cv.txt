@@ -1,0 +1,95 @@
+Yoseph Bernandus
+Software Engineer
+Jakarta, Indonesia | +62 877 8154 0796 | yosephbernandus@gmail.com | LinkedIn
+github.com/yosephbernandus | yosephbernandus.com | blog.yosephbernandus.com
+Software Engineer with 7 years building production backend systems in fintech and AI-powered SaaS. At RevComm, I run AI 
+meeting summaries for about 15,000 meetings a day on an LLM Gateway, cutting the failure rate from 10-15% to under 1%, and 
+work across AWS, Terraform, Rust, and Flutter. Previously, I built fintech products serving 30,000+ monthly user registrations 
+and 800,000 transactions per month (over $5M in monthly disbursements), and led redesigns that improved performance, 
+security, and regulatory compliance under tight deadlines.
+Work Experience
+REVCOMM, INC. Tokyo, Japan
+Senior Software Engineer March 2026 - Present
+• Moved MiiTel AI meeting summaries (about 15,000 per day) from direct Bedrock calls to the company LLM Gateway with 
+SSE streaming, structured output, multi-model routing, and execution telemetry. Cut the summary failure rate from 10-15% 
+to under 1%, rolled streaming out to 359 tenants with journaled rollback, and migrated 105 tenant contracts to Claude Haiku 
+4.5 with zero failures
+• Found an AWS Batch capacity ceiling (640 concurrent tasks against 502 subnet IPs) that failed AI summary and download 
+jobs for 31 tenants, then extended Batch placement into a spare subnet in the Tokyo and Jakarta production regions with 
+Terraform
+• Designed asynchronous SQS + Lambda propagation of TOTP MFA and Cognito user-pool changes from account-api, built 
+on a shared Terraform SQS module with dead-letter queues. Brought MFA-related login failures from about 4% to zero
+• Replaced a cache invalidation that ran 838 Redis SCANs per tenant write (1.57s, 48% of request time) with O(1) versioned 
+keys, and cut prefix-invalidation round trips by about 100x with batched SCAN and pipelined UNLINK. Established boto3 
+client reuse, dropping AWS call latency from 235ms to 8ms (96%)
+• Moved tenant and user settings from the isviz monolith into the Account service, with sync on write, a drift checker, and a 
+production backfill of 3,776 tenants with zero failures
+• Joined RARA, a telephony platform on Oracle Cloud (Rust/Axum backend, Flutter app). Built Firebase crash and analytics 
+telemetry for the Flutter SIP/WebRTC client covering sign-in, token refresh, and the call lifecycle without sending phone 
+numbers or tokens, and reviewed Rust backend changes
+• Closed a critical MCP OAuth bypass (any password accepted for a known email) and an SSO bug that signed users with 
+duplicate Cognito emails into the wrong account
+• Migrated integration tests from Postman to pytest, splitting a 683-line monolith into 11 domain suites run in CodeBuild CI 
+with Slack failure reports. Built the “AI Call QA Copilot on MiiTel MCP” workshop for MiiTel Mugen 2026
+Technologies and expertise: Python, Django, FastAPI, Rust, Axum, Flutter, Dart, React, Vue, Nuxt, AWS (Cognito, SQS, Lambda, 
+Batch, ECS, VPC, Bedrock), Oracle Cloud, LLM Gateway, SSE, WebRTC, SIP, Firebase, Terraform, boto3, PostgreSQL, Redis, 
+pytest, CodeBuild, GitHub Actions, Datadog, Redash, MCP
+PT JULO TEKNOLOGI FINANSIAL Jakarta, Indonesia
+Lead Software Engineer July 2025 - March 2026
+• Developed Python library that optimizes Celery Worker utilization, allowing dynamic worker addition without redeploy-
+ment. Single-command tool with built-in scheduler handles traffic patterns automatically
+• Took ownership of one government reporting project, redesigning system with team member to meet actual requirements. 
+Improved reporting success rate from 5% to 90%
+• Mentored team member to accelerate CI/CD static analysis using Ruff, reducing pipeline processing time from 7 minutes to 
+8 seconds (98% faster)
+• Guided team member in implementing UV package manager for legacy core service, achieving 50% faster dependency builds 
+in pipeline
+• Co-initiated design and development of reconciliation service to automate Finance team’s manual operations
+Senior Software Engineer April 2024 - July 2025
+• Initiated complete redesign and rewrite of Leadgen Core Product to create standardized, plug-and-play architecture. Decou-
+pled from core system to support 5 existing partners and enable seamless future integrations
+• Led redesign and modernization of Merchant Financing Core Product, implementing modern Python/Django stack with UV, 
+Ruff, and mypy static typing. Enabled plug-and-play partner integration while maintaining backward compatibility with 
+existing partners
+• Collaborated with Product, Engineering Manager, and stakeholders to redesign product flow for government regulation 
+compliance, transforming non-compliant system into fully operational, regulation-ready platform
+• Spearheaded SLIK (credit information) mechanism design for all JULO products, coordinating with Data Team, Product, 
+Engineering Manager, and AVP Engineering. Delivered centralized service handling 20,000+ records daily with seamless 
+integration across products
+• Partnered with Engineering Manager on cost optimization strategies for application infrastructure
+Software Engineer April 2022 - March 2024
+• Implemented Halt & Restart feature for Grab integration, enabling users to pause loans and resume payments at scheduled 
+times. Feature became core to the product offering, leading to 70% improvement in repayment rates
+• Led development of Leadgen product from scratch, leveraging JULO’s core system for exclusive partner integrations. Product 
+now contributes 10% of company traffic with 30,000+ monthly users across Indonesia
+• Identified and fixed critical IDOR security vulnerabilities across multiple product endpoints, reducing confidential and PII 
+data exposure by 40%
+• Eliminated brute force attack vectors on third-party services (email, WhatsApp, SMS) in password reset and OTP flows, 
+cutting associated security costs by 20%
+• Key contributor in designing major partner exclusive product with SNAP BI standardization compliance. Product handles 
+30,000+ monthly users and drives 40% of company traffic
+• Designed and implemented automated Settlement Flow for disbursements, repayments and refunds, eliminating manual 
+operations team processes and reducing operational overhead
+• Optimized two critical API endpoints: reduced latency from 4s to 600ms on first endpoint, and from 2s to 200ms on second 
+endpoint
+Technologies and expertise: Go, Python, Django, Ansible, Terraform, Jenkins, Github Actions, PostgreSQL, Redis, Docker, Google 
+Cloud, Bash Script, Nix Shell, Locust, Goose, HTML, Javascript, CSS, NSQ, Celery, RabbitMQ
+PT DANABAGUS INDONESIA Jakarta, Indonesia
+Software Developer December 2019 - March 2022
+Developed and maintained end to end process to end user also the partner user that handling IDR 1 billion per month. Served a 
+Person in Charge (PIC) for audits, preparing data for ISO 90001 certification, and facilitating audits by Indonesian government 
+agencies including FDC, Pusdafil, Silaras its make the company getting all the certificate with no findings. Optimize the database 
+because N+1 queries its reduce 1s to 50ms with index strategy. Create a caching implementation for API that consuming 
+in Android, its reduce the database traffic. Built an CSV automation reconciliation for helping finance team to do manual 
+processing CSV. Monitoring, planning, fixing a security issue on the API. Configuration setup infrastructure network, tunnel, 
+bucket, backup, deployment script, Travis CI, and Github Actions.
+Technologies and expertise: Python, Django, PostgreSQL, Redis, Alicloud, Kotlin, Android Development, Firebase, HTML, CSS, 
+Javascript, Bash Script, Travis CI, Circle CI, Github Actions, Node JS, Realm, Mongodb
+Education
+Nusantara Manado University July 2014 - February 2018
+Bachelor Degree in Computer Science
+Graduated with 3.67 GPA, focusing on hardware IoT. Final project developing a smart home prototype using a microcontroller 
+wemos D1 ESP 32, with real time controlling using MQTT protocol that having interface in web app application.
+Skills
+Web Development, Android Development, Backend Engineering, System Design, Software Architecture, Linux Server Config-
+uration, Network Configuration, Deployment Pipeline Configuration, Project Management
