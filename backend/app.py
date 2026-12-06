@@ -1,6 +1,6 @@
 """
 Simple RAG Chat Agent - Backend
-FastAPI server with Ollama + ChromaDB
+FastAPI server with pluggable LLM backend (Ollama / llama.cpp) + ChromaDB
 """
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
@@ -9,23 +9,18 @@ from pydantic import BaseModel
 from fastapi.responses import StreamingResponse
 
 import json
-import ollama
 import chromadb
 import uuid
 import os
-import asyncio
 import time
 
+import llm_client as llm
 from observability import span, shutdown
 
 os.environ["ANONYMIZED_TELEMETRY"] = "False"
 
-# ============== Configuration ==============
-OLLAMA_HOST = os.environ.get("OLLAMA_HOST", "http://192.168.1.253:11434")
-CHAT_MODEL = os.environ.get("CHAT_MODEL", "llama3.2:1b")
-EMBED_MODEL = os.environ.get("EMBED_MODEL", "nomic-embed-text")
-
-client = ollama.Client(host=OLLAMA_HOST)
+MODEL_NAME = llm.chat_model_name()
+PROVIDER = llm.BACKEND
 
 SYSTEM_PROMPT = """You are Sya, Yoseph Bernandus's personal AI assistant. \
 When someone asks who you are, introduce yourself as: \
@@ -56,44 +51,43 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+
 @app.on_event("shutdown")
 async def on_shutdown():
     shutdown()
+
 
 chroma_client = chromadb.Client()
 
 try:
     collection = chroma_client.get_collection("documents")
-except:
+except Exception:
     collection = chroma_client.create_collection(
         name="documents", metadata={"description": "Knowledge base documents"}
     )
 
 
-def create_embedding(text: str) -> list[float]:
+def create_embedding(text: str, task: str = "query") -> list[float]:
     """
-    Convert text into a vector (list of numbers)
-    Similiar texts have similar vectors
+    Convert text into a vector (list of numbers).
+    Similar texts have similar vectors.
+    task is 'query' or 'document' (affects nomic task prefixes).
     """
-    response = client.embed(model=EMBED_MODEL, input=text)
-    return response["embeddings"][0]
+    return llm.embed(text, task=task)
 
 
 def search_documents(query: str, n_results: int = 3):
     """
-    Search for documents similiar to the query
+    Search for documents similar to the query.
     Steps:
     1. Convert query to vector
     2. Find similar documents in ChromaDB
     3. Return top N results with similarity scores
     """
-    # Embed the query
-    query_embedding = create_embedding(query)
+    query_embedding = create_embedding(query, task="query")
 
-    # Search ChromaDB for similar documents
     results = collection.query(query_embeddings=[query_embedding], n_results=n_results)
 
-    # Format results
     documents = []
     if results["ids"] and len(results["ids"][0]) > 0:
         for i in range(len(results["ids"][0])):
@@ -114,35 +108,33 @@ def search_documents(query: str, n_results: int = 3):
 # ============== Health Check ==============
 @app.get("/health")
 async def health_check():
-    """Check if server and Ollama are reachable"""
-    try:
-        client.list()
-        return {"status": "ok"}
-    except Exception:
-        return {"status": "degraded", "detail": "Ollama unreachable"}
+    """Check if server and the LLM backend are reachable"""
+    if llm.is_healthy():
+        return {"status": "ok", "backend": PROVIDER}
+    return {"status": "degraded", "detail": "LLM backend unreachable",
+            "backend": PROVIDER}
 
 
 @app.post("/chat")
 async def chat_direct(request: ChatRequest):
     """
     Direct chat with LLM
-    Just sends the user's message to Ollama and returns the response
+    Just sends the user's message to the backend and returns the response
     """
     with span("workflow", "chat-direct") as root:
         if root:
             root.set_input({"message": request.message})
 
-        with span("llm", "ollama-chat", model=CHAT_MODEL, provider="ollama") as s:
+        with span("llm", "chat", model=MODEL_NAME, provider=PROVIDER) as s:
             if s:
                 s.set_input(request.message)
 
-            response = client.chat(
-                model=CHAT_MODEL, messages=[
+            answer = llm.chat(
+                messages=[
                     {"role": "system", "content": SYSTEM_PROMPT},
                     {"role": "user", "content": request.message},
                 ]
             )
-            answer = response["message"]["content"]
 
             if s:
                 s.set_output(answer)
@@ -164,29 +156,26 @@ async def chat_direct_stream(request: ChatRequest):
             if root:
                 root.set_input({"message": request.message})
 
-            with span("llm", "ollama-chat-stream", model=CHAT_MODEL, provider="ollama") as s:
+            with span("llm", "chat-stream", model=MODEL_NAME, provider=PROVIDER) as s:
                 if s:
                     s.set_input(request.message)
 
                 full_response = ""
                 last_token_time = time.monotonic()
-                for chunk in client.chat(
-                    model=CHAT_MODEL,
+                for token in llm.chat(
                     messages=[
                         {"role": "system", "content": SYSTEM_PROMPT},
                         {"role": "user", "content": request.message},
                     ],
                     stream=True,
                 ):
-                    token = chunk["message"]["content"]
                     now = time.monotonic()
                     if now - last_token_time > 15:
                         yield f"data: {json.dumps({'type': 'keepalive'})}\n\n"
-                    if token:
-                        full_response += token
-                        token_data = {"type": "token", "content": token}
-                        yield f"data: {json.dumps(token_data)}\n\n"
-                        last_token_time = now
+                    full_response += token
+                    token_data = {"type": "token", "content": token}
+                    yield f"data: {json.dumps(token_data)}\n\n"
+                    last_token_time = now
 
                 if s:
                     s.set_output(full_response)
@@ -229,17 +218,16 @@ async def chat_rag(request: ChatRequest):
 
     Answer:"""
 
-        with span("llm", "ollama-chat", model=CHAT_MODEL, provider="ollama") as s:
+        with span("llm", "chat", model=MODEL_NAME, provider=PROVIDER) as s:
             if s:
                 s.set_input(prompt)
 
-            response = client.chat(
-                model=CHAT_MODEL, messages=[
+            answer = llm.chat(
+                messages=[
                     {"role": "system", "content": SYSTEM_PROMPT},
                     {"role": "user", "content": prompt},
                 ]
             )
-            answer = response["message"]["content"]
 
             if s:
                 s.set_output(answer)
@@ -306,29 +294,26 @@ async def chat_rag_stream(request: ChatRequest):
 
         Answer:"""
 
-            with span("llm", "ollama-chat-stream", model=CHAT_MODEL, provider="ollama") as s:
+            with span("llm", "chat-stream", model=MODEL_NAME, provider=PROVIDER) as s:
                 if s:
                     s.set_input(prompt)
 
                 full_response = ""
                 last_token_time = time.monotonic()
-                for chunk in client.chat(
-                    model=CHAT_MODEL,
+                for token in llm.chat(
                     messages=[
                         {"role": "system", "content": SYSTEM_PROMPT},
                         {"role": "user", "content": prompt},
                     ],
                     stream=True,
                 ):
-                    token = chunk["message"]["content"]
                     now = time.monotonic()
                     if now - last_token_time > 15:
                         yield f"data: {json.dumps({'type': 'keepalive'})}\n\n"
-                    if token:
-                        full_response += token
-                        token_data = {"type": "token", "content": token}
-                        yield f"data: {json.dumps(token_data)}\n\n"
-                        last_token_time = now
+                    full_response += token
+                    token_data = {"type": "token", "content": token}
+                    yield f"data: {json.dumps(token_data)}\n\n"
+                    last_token_time = now
 
                 if s:
                     s.set_output(full_response)
@@ -353,13 +338,10 @@ async def add_document(request: DocumentRequest):
     1. Generate embedding for the document content
     2. Store in ChromaDB with metadata
     """
-    # Generate unique ID for this document
     doc_id = str(uuid.uuid4())
 
-    # Convert text to vector
-    embedding = create_embedding(request.content)
+    embedding = create_embedding(request.content, task="document")
 
-    # Store in ChromaDB
     collection.add(
         ids=[doc_id],
         embeddings=[embedding],
@@ -375,7 +357,6 @@ async def list_documents():
     """
     Get all documents in the knowledge base
     """
-    # Get all documents from collection
     data = collection.get()
 
     return {
@@ -394,7 +375,7 @@ async def list_documents():
 @app.post("/documents/seed")
 async def seed_documents():
     """
-    Add 5 sample documents about tech topics
+    Add 6 sample documents about Yoseph Bernandus
     """
     SAMPLE_DOCS = [
         {
@@ -423,11 +404,9 @@ async def seed_documents():
         },
     ]
 
-    # Add each sample document
     for doc in SAMPLE_DOCS:
         doc_id = str(uuid.uuid4())
-        embedding = create_embedding(doc["content"])
-
+        embedding = create_embedding(doc["content"], task="document")
         collection.add(
             ids=[doc_id],
             embeddings=[embedding],
@@ -443,11 +422,9 @@ async def clear_documents():
     """
     Delete all documents from the knowledge base
     """
-    # Get all document IDs
     data = collection.get()
 
     if len(data["ids"]) > 0:
-        # Delete all documents
         collection.delete(ids=data["ids"])
 
     return {"success": True, "deleted": len(data["ids"])}
@@ -459,12 +436,9 @@ async def websocket_chat(websocket: WebSocket):
     WebSocket endpoint for real-time bidirectional chat
     Supports both direct and RAG modes with conversation history
     """
-
-    # Step 1: Accept the websocket connection
     await websocket.accept()
     print("Client connected to WebSocket")
 
-    # Keep conversation history for this session
     history = []
 
     try:
@@ -517,16 +491,14 @@ async def websocket_chat(websocket: WebSocket):
                     messages.append({"role": h["role"], "content": h["content"]})
                 messages.append({"role": "user", "content": prompt})
 
-                with span("llm", "ollama-chat-ws", model=CHAT_MODEL, provider="ollama") as s:
+                with span("llm", "chat-ws", model=MODEL_NAME, provider=PROVIDER) as s:
                     if s:
                         s.set_input(prompt)
 
                     full_response = ""
-                    for chunk in client.chat(model=CHAT_MODEL, messages=messages, stream=True):
-                        token = chunk["message"]["content"]
-                        if token:
-                            full_response += token
-                            await websocket.send_json({"type": "token", "data": token})
+                    for token in llm.chat(messages=messages, stream=True):
+                        full_response += token
+                        await websocket.send_json({"type": "token", "data": token})
 
                     if s:
                         s.set_output(full_response)
