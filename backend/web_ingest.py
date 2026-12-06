@@ -14,6 +14,24 @@ SITE_URL = os.environ.get("SITE_URL", "https://yosephbernandus.com")
 CHUNK_CHARS = 400
 CHUNK_OVERLAP = 100
 
+# UI / interactive strings from the portfolio that pollute retrieval
+_NOISE = [
+    "skip to content", "dark mode", "light mode", "toggle", "sound",
+    "play a level", "the call breaks", "the last reference",
+    "replay the fine", "the harvest promise", "circles are projects",
+    "tap one", "tap or stroke", "tap yoseph", "try his glasses",
+    "hear it meow", "turn on sound", "private for now", "release coming",
+    "play", "stroke", "meow", "glasses",
+]
+
+
+def _strip_noise(text: str) -> str:
+    t = text
+    for n in _NOISE:
+        t = t.replace(n, " ")
+        t = t.replace(n.capitalize(), " ")
+    return re.sub(r"[ \t\r\f\v]+", " ", t)
+
 _SKIP_TAGS = {"script", "style", "noscript", "svg", "head", "template"}
 
 
@@ -50,6 +68,7 @@ def fetch_documents():
     html = httpx.get(SITE_URL, timeout=20, follow_redirects=True).text
     text = _extract_text(html)
     text = re.sub(r"\s+", " ", text).strip()
+    text = _strip_noise(text)
 
     docs = []
     step = CHUNK_CHARS - CHUNK_OVERLAP
