@@ -16,6 +16,7 @@ import time
 
 import llm_client as llm
 import guardrails
+import web_ingest
 from observability import span, shutdown
 
 os.environ["ANONYMIZED_TELEMETRY"] = "False"
@@ -55,6 +56,19 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.on_event("startup")
+async def on_startup():
+    try:
+        docs = web_ingest.fetch_documents()
+        if docs:
+            await _index_documents(docs)
+            print(f"indexed {len(docs)} docs from website")
+        else:
+            print("no web docs extracted at startup")
+    except Exception as e:
+        print(f"web ingest failed at startup: {e}")
 
 
 @app.on_event("shutdown")
@@ -97,6 +111,23 @@ async def search_documents(query: str, n_results: int = 3):
             )
 
     return documents
+
+
+async def _index_documents(docs):
+    """Replace the collection with the given [{"content","source"}] documents."""
+    existing = collection.get()
+    if existing["ids"]:
+        collection.delete(ids=existing["ids"])
+    for doc in docs:
+        doc_id = str(uuid.uuid4())
+        embedding = await create_embedding(doc["content"], task="document")
+        collection.add(
+            ids=[doc_id],
+            embeddings=[embedding],
+            documents=[doc["content"]],
+            metadatas=[{"source": doc["source"]}],
+        )
+    return len(docs)
 
 
 # ============== Health Check ==============
@@ -396,6 +427,19 @@ async def seed_documents():
         )
 
     return {"success": True, "added": len(SAMPLE_DOCS)}
+
+
+@app.post("/documents/refresh")
+async def refresh_documents():
+    """Re-index knowledge from yosephbernandus.com."""
+    try:
+        docs = web_ingest.fetch_documents()
+        if not docs:
+            return {"success": False, "detail": "no documents extracted"}
+        n = await _index_documents(docs)
+        return {"success": True, "added": n, "source": web_ingest.SITE_URL}
+    except Exception as e:
+        return {"success": False, "detail": str(e)}
 
 
 @app.delete("/documents")
