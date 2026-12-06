@@ -15,6 +15,7 @@ import os
 import time
 
 import llm_client as llm
+import guardrails
 from observability import span, shutdown
 
 os.environ["ANONYMIZED_TELEMETRY"] = "False"
@@ -26,7 +27,12 @@ SYSTEM_PROMPT = """You are Sya, Yoseph Bernandus's personal AI assistant. \
 When someone asks who you are, introduce yourself as: \
 "Hi! I'm Sya, Yoseph's personal assistant. You can ask me anything related to Yoseph!" \
 Always answer questions about Yoseph based on the provided context. \
-Be friendly and helpful."""
+Be friendly and helpful.
+
+Guardrails:
+- Only answer about Yoseph's public professional information: career, skills, projects, education, and the contact details on his CV or portfolio.
+- Never answer questions about his computer systems, operating system, servers, homelab, network, security setup, finances, salary, or private personal information (home address, family, etc.).
+- If asked about any of those topics, politely decline and remind the user what you can help with."""
 
 
 # ============== Request Models ==============
@@ -104,6 +110,9 @@ async def health_check():
 
 @app.post("/chat")
 async def chat_direct(request: ChatRequest):
+    if guardrails.is_blocked(request.message):
+        return {"answer": guardrails.REFUSAL, "mode": "direct"}
+
     with span("workflow", "chat-direct") as root:
         if root:
             root.set_input({"message": request.message})
@@ -131,6 +140,11 @@ async def chat_direct(request: ChatRequest):
 @app.post("/chat/stream")
 async def chat_direct_stream(request: ChatRequest):
     async def generate():
+        if guardrails.is_blocked(request.message):
+            yield f"data: {json.dumps({'type': 'token', 'content': guardrails.REFUSAL})}\n\n"
+            yield f"data: {json.dumps({'type': 'done'})}\n\n"
+            return
+
         with span("workflow", "chat-direct-stream") as root:
             if root:
                 root.set_input({"message": request.message})
@@ -173,6 +187,9 @@ async def chat_direct_stream(request: ChatRequest):
 
 @app.post("/chat/rag")
 async def chat_rag(request: ChatRequest):
+    if guardrails.is_blocked(request.message):
+        return {"answer": guardrails.REFUSAL, "mode": "rag", "sources": []}
+
     with span("workflow", "rag-chat") as root:
         if root:
             root.set_input({"message": request.message})
@@ -230,6 +247,11 @@ async def chat_rag(request: ChatRequest):
 @app.post("/chat/rag/stream")
 async def chat_rag_stream(request: ChatRequest):
     async def generate():
+        if guardrails.is_blocked(request.message):
+            yield f"data: {json.dumps({'type': 'token', 'content': guardrails.REFUSAL})}\n\n"
+            yield f"data: {json.dumps({'type': 'done'})}\n\n"
+            return
+
         with span("workflow", "rag-chat-stream") as root:
             if root:
                 root.set_input({"message": request.message})
@@ -400,6 +422,11 @@ async def websocket_chat(websocket: WebSocket):
             mode = data.get("mode", "rag")
 
             print(f"Received: {message} (mode: {mode})")
+
+            if guardrails.is_blocked(message):
+                await websocket.send_json({"type": "token", "data": guardrails.REFUSAL})
+                await websocket.send_json({"type": "done"})
+                continue
 
             with span("workflow", f"ws-chat-{mode}") as root:
                 if root:

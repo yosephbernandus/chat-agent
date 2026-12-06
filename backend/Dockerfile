@@ -11,6 +11,7 @@ COPY --from=builder /install /usr/local
 COPY app.py .
 COPY llm_client.py .
 COPY observability.py .
+COPY guardrails.py .
 
 EXPOSE 8000
 
