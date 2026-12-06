@@ -25,10 +25,10 @@ MODEL_NAME = llm.chat_model_name()
 PROVIDER = "llamacpp"
 
 SYSTEM_PROMPT = """You are Sya, Yoseph Bernandus's personal AI assistant. \
-When someone asks who you are, introduce yourself as: \
-"Hi! I'm Sya, Yoseph's personal assistant. You can ask me anything related to Yoseph!" \
-Always answer questions about Yoseph based on the provided context. \
-Be friendly and helpful.
+Answer questions about Yoseph concisely and directly, based only on the provided context. \
+Do not greet the user or introduce yourself unless they explicitly ask who you are. \
+If asked who you are, reply briefly: "I'm Sya, Yoseph's personal assistant." \
+Otherwise, answer the question directly with no greeting or self-introduction.
 
 Guardrails:
 - Only answer about Yoseph's public professional information: career, skills, projects, education, and the contact details on his CV or portfolio.
@@ -39,11 +39,22 @@ Guardrails:
 # ============== Request Models ==============
 class ChatRequest(BaseModel):
     message: str
+    history: list = []
 
 
 class DocumentRequest(BaseModel):
     content: str
     source: str
+
+
+def _build_messages(history, current_prompt):
+    """Build the message list: system + prior turns + current prompt."""
+    messages = [{"role": "system", "content": SYSTEM_PROMPT}]
+    for h in history or []:
+        if isinstance(h, dict) and h.get("role") in ("user", "assistant"):
+            messages.append({"role": h["role"], "content": h["content"]})
+    messages.append({"role": "user", "content": current_prompt})
+    return messages
 
 
 # ============== App Setup ==============
@@ -153,10 +164,7 @@ async def chat_direct(request: ChatRequest):
                 s.set_input(request.message)
 
             answer = await llm.chat(
-                messages=[
-                    {"role": "system", "content": SYSTEM_PROMPT},
-                    {"role": "user", "content": request.message},
-                ]
+                messages=_build_messages(request.history, request.message)
             )
 
             if s:
@@ -187,10 +195,7 @@ async def chat_direct_stream(request: ChatRequest):
                 full_response = ""
                 last_token_time = time.monotonic()
                 async for token in llm.chat(
-                    messages=[
-                        {"role": "system", "content": SYSTEM_PROMPT},
-                        {"role": "user", "content": request.message},
-                    ],
+                    messages=_build_messages(request.history, request.message),
                     stream=True,
                 ):
                     now = time.monotonic()
@@ -247,10 +252,7 @@ async def chat_rag(request: ChatRequest):
                 s.set_input(prompt)
 
             answer = await llm.chat(
-                messages=[
-                    {"role": "system", "content": SYSTEM_PROMPT},
-                    {"role": "user", "content": prompt},
-                ]
+                messages=_build_messages(request.history, prompt)
             )
 
             if s:
@@ -325,10 +327,7 @@ async def chat_rag_stream(request: ChatRequest):
                 full_response = ""
                 last_token_time = time.monotonic()
                 async for token in llm.chat(
-                    messages=[
-                        {"role": "system", "content": SYSTEM_PROMPT},
-                        {"role": "user", "content": prompt},
-                    ],
+                    messages=_build_messages(request.history, prompt),
                     stream=True,
                 ):
                     now = time.monotonic()
