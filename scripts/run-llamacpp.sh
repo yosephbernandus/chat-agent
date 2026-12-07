@@ -12,8 +12,8 @@ IMAGE="${LLAMA_IMAGE:-llama-cpp:sm50}"
 # --- chat server (profiling-derived defaults) ---
 CHAT_MODEL="${CHAT_MODEL:-qwen2.5-3b-instruct-q4_0.gguf}"
 CHAT_ALIAS="${CHAT_ALIAS:-qwen2.5-3b}"
-N_PARALLEL="${LLAMA_PARALLEL:-1}"
-CTX_SIZE="${LLAMA_CTX_SIZE:-2048}"
+N_PARALLEL="${LLAMA_PARALLEL:-2}"
+CTX_SIZE="${LLAMA_CTX_SIZE:-4096}"
 BATCH_SIZE="${LLAMA_BATCH_SIZE:-256}"
 UBATCH_SIZE="${LLAMA_UBATCH_SIZE:-128}"
 THREADS="${LLAMA_THREADS:-4}"
@@ -40,6 +40,7 @@ docker run -d --name llama-chat --gpus all --restart unless-stopped \
   --n-gpu-layers 99 --ctx-size "$CTX_SIZE" --batch-size "$BATCH_SIZE" --ubatch-size "$UBATCH_SIZE" \
   --parallel "$N_PARALLEL" \
   --cache-reuse 64 \
+  --metrics \
   --threads "$THREADS"
 
 echo "== Embed: $EMBED_MODEL on :8081 =="
